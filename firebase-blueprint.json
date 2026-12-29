@@ -1,0 +1,212 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile isolated to owner or admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 120 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "lastLoginAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "lastLoginAt", "createdAt"]
+    },
+    "ManagerInvite": {
+      "title": "ManagerInvite",
+      "description": "Email allowlist document granting billing manager/admin access.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 120 },
+        "name": { "type": "string", "maxLength": 100 },
+        "addedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "addedBy", "createdAt"]
+    },
+    "AuthorizedEngineer": {
+      "title": "AuthorizedEngineer",
+      "description": "Tracks verified site engineers allowed to read contractor names.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 120 },
+        "name": { "type": "string", "maxLength": 100 },
+        "addedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "addedBy", "updatedAt"]
+    },
+    "StaffAccount": {
+      "title": "StaffAccount",
+      "description": "Admin-generated ID and password account record keyed by Firebase Auth UID (passwords are never stored in Firestore).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "loginId": { "type": "string", "minLength": 3, "maxLength": 60 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["engineer", "manager"] },
+        "assignedSiteIds": { "type": "array", "description": "Bounded up to 20 assigned site IDs." },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "loginId", "email", "name", "role", "assignedSiteIds", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Site": {
+      "title": "Site",
+      "description": "Construction site project created by admin with assigned engineer emails.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "location": { "type": "string", "maxLength": 120 },
+        "code": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["active", "completed"] },
+        "blocks": { "type": "array", "description": "Bounded up to 20 block names." },
+        "assignedEmails": { "type": "array", "description": "Bounded up to 20 lowercase engineer emails." },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "location", "code", "status", "blocks", "assignedEmails", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Contractor": {
+      "title": "Contractor",
+      "description": "Non-PII contractor directory visible to admin and authorized site engineers.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "trade": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "trade", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ContractorRate": {
+      "title": "ContractorRate",
+      "description": "Admin-only labour rates and contact phone number for each contractor.",
+      "type": "object",
+      "properties": {
+        "contractorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contractorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "skilledDayRate": { "type": "number" },
+        "skilledNightRate": { "type": "number" },
+        "helperDayRate": { "type": "number" },
+        "helperNightRate": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["contractorId", "contractorName", "phone", "skilledDayRate", "skilledNightRate", "helperDayRate", "helperNightRate", "updatedBy", "updatedAt"]
+    },
+    "OpeningBalance": {
+      "title": "OpeningBalance",
+      "description": "Admin-only opening ledger balance for a site and contractor pair.",
+      "type": "object",
+      "properties": {
+        "siteId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contractorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "amount": { "type": "number" },
+        "asOfMonth": { "type": "string", "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "note": { "type": "string", "maxLength": 200 },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["siteId", "contractorId", "amount", "asOfMonth", "note", "updatedBy", "updatedAt"]
+    },
+    "LabourEntry": {
+      "title": "LabourEntry",
+      "description": "Daily labour attendance, work location, tiffin, and advance payment entry.",
+      "type": "object",
+      "properties": {
+        "siteId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siteName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "monthKey": { "type": "string", "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "contractorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contractorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "duty": { "type": "string", "enum": ["Day", "Night"] },
+        "skilledCount": { "type": "number" },
+        "helperCount": { "type": "number" },
+        "block": { "type": "string", "maxLength": 40 },
+        "floor": { "type": "string", "maxLength": 40 },
+        "workType": { "type": "string", "maxLength": 60 },
+        "debitTo": { "type": "string", "maxLength": 100, "description": "Account to debit cost to: HI, Client, or another agency/contractor name." },
+        "tiffinCount": { "type": "number" },
+        "paymentAmount": { "type": "number" },
+        "remark": { "type": "string", "maxLength": 300 },
+        "entryLocked": { "type": "boolean" },
+        "editedByAdmin": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByEmail": { "type": "string", "maxLength": 120 },
+        "createdByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "siteId", "siteName", "date", "monthKey", "contractorId", "contractorName",
+        "duty", "skilledCount", "helperCount", "block", "floor", "workType",
+        "tiffinCount", "paymentAmount", "remark", "entryLocked", "editedByAdmin",
+        "createdBy", "createdByEmail", "createdByName", "createdAt", "updatedAt"
+      ]
+    },
+    "AppMeta": {
+      "title": "AppMeta",
+      "description": "One-time metadata flag tracking whether sample data was seeded.",
+      "type": "object",
+      "properties": {
+        "seeded": { "type": "boolean" },
+        "seededBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seededAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seeded", "seededBy", "seededAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Private user profiles accessible only by owner or admin."
+    },
+    "/managerInvites/{emailKey}": {
+      "schema": { "$ref": "ManagerInvite" },
+      "description": "Admin-managed allowlist of authorized billing managers."
+    },
+    "/authorizedEngineers/{emailKey}": {
+      "schema": { "$ref": "AuthorizedEngineer" },
+      "description": "Admin-managed allowlist of assigned site engineers."
+    },
+    "/staffAccounts/{uid}": {
+      "schema": { "$ref": "StaffAccount" },
+      "description": "Admin-generated staff ID accounts linked to Firebase Auth UIDs."
+    },
+    "/sites/{siteId}": {
+      "schema": { "$ref": "Site" },
+      "description": "Construction sites with bounded assignedEmails array."
+    },
+    "/sites/{siteId}/entries/{entryId}": {
+      "schema": { "$ref": "LabourEntry" },
+      "description": "Daily labour and advance payment entries locked after engineer submission."
+    },
+    "/contractors/{contractorId}": {
+      "schema": { "$ref": "Contractor" },
+      "description": "Non-PII contractor list readable by admin and authorized engineers."
+    },
+    "/contractorRates/{contractorId}": {
+      "schema": { "$ref": "ContractorRate" },
+      "description": "Admin-only labour rates and contact details."
+    },
+    "/openingBalances/{balanceId}": {
+      "schema": { "$ref": "OpeningBalance" },
+      "description": "Admin-only opening ledger balances per site and contractor."
+    },
+    "/appMeta/{docId}": {
+      "schema": { "$ref": "AppMeta" },
+      "description": "One-time sample seeding guard flag."
+    }
+  }
+}

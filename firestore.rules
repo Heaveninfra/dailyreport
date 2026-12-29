@@ -1,0 +1,412 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email is string && request.auth.token.email_verified == true;
+    }
+
+    function emailKey(email) {
+      return email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function isPrimaryAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email.lower() == 'azzaro.heaveninfra@gmail.com' ||
+        exists(/databases/$(database)/documents/managerInvites/$(emailKey(request.auth.token.email)))
+      );
+    }
+
+    function isActiveStaff() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/staffAccounts/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/staffAccounts/$(request.auth.uid)).data.active == true;
+    }
+
+    function isStaffManager() {
+      return isActiveStaff() &&
+        get(/databases/$(database)/documents/staffAccounts/$(request.auth.uid)).data.role == 'manager';
+    }
+
+    function isStaffAssignedToSite(siteId) {
+      return isActiveStaff() &&
+        get(/databases/$(database)/documents/staffAccounts/$(request.auth.uid)).data.assignedSiteIds.hasAny([siteId]);
+    }
+
+    function isAdmin() {
+      return isPrimaryAdmin() || isStaffManager();
+    }
+
+    function isAuthorizedEngineer() {
+      return (isVerifiedUser() &&
+        exists(/databases/$(database)/documents/authorizedEngineers/$(emailKey(request.auth.token.email)))) ||
+        isActiveStaff();
+    }
+
+    function isAssignedToSite(siteId) {
+      return (isVerifiedUser() &&
+        exists(/databases/$(database)/documents/sites/$(siteId)) &&
+        get(/databases/$(database)/documents/sites/$(siteId)).data.assignedEmails.hasAny([request.auth.token.email.lower()])) ||
+        isStaffAssignedToSite(siteId);
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'lastLoginAt', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'lastLoginAt', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+        data.lastLoginAt is timestamp &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidManagerInvite(data) {
+      return data.keys().hasAll(['email', 'name', 'addedBy', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'name', 'addedBy', 'createdAt']) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        isValidId(data.addedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAuthorizedEngineer(data) {
+      return data.keys().hasAll(['email', 'name', 'addedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'name', 'addedBy', 'updatedAt']) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        isValidId(data.addedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStaffAccount(data) {
+      return data.keys().hasAll(['uid', 'loginId', 'email', 'name', 'role', 'assignedSiteIds', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'loginId', 'email', 'name', 'role', 'assignedSiteIds', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.loginId is string && data.loginId.size() >= 3 && data.loginId.size() <= 60 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.role in ['engineer', 'manager'] &&
+        data.assignedSiteIds is list && data.assignedSiteIds.size() <= 20 &&
+        (data.assignedSiteIds.size() == 0 || (data.assignedSiteIds[0] is string && data.assignedSiteIds[0].size() >= 1 && data.assignedSiteIds[0].size() <= 128)) &&
+        data.active is bool &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSite(data) {
+      return data.keys().hasAll(['name', 'location', 'code', 'status', 'blocks', 'assignedEmails', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'location', 'code', 'status', 'blocks', 'assignedEmails', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.location is string && data.location.size() <= 120 &&
+        data.code is string && data.code.size() <= 20 &&
+        data.status in ['active', 'completed'] &&
+        data.blocks is list && data.blocks.size() <= 20 &&
+        (data.blocks.size() == 0 || (data.blocks[0] is string && data.blocks[0].size() <= 40)) &&
+        data.assignedEmails is list && data.assignedEmails.size() <= 20 &&
+        (data.assignedEmails.size() == 0 || (data.assignedEmails[0] is string && data.assignedEmails[0].size() <= 120)) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidContractor(data) {
+      return data.keys().hasAll(['name', 'trade', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'trade', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.trade is string && data.trade.size() <= 60 &&
+        data.status in ['active', 'inactive'] &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidContractorRate(data) {
+      return data.keys().hasAll(['contractorId', 'contractorName', 'phone', 'skilledDayRate', 'skilledNightRate', 'helperDayRate', 'helperNightRate', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['contractorId', 'contractorName', 'phone', 'skilledDayRate', 'skilledNightRate', 'helperDayRate', 'helperNightRate', 'updatedBy', 'updatedAt']) &&
+        isValidId(data.contractorId) &&
+        data.contractorName is string && data.contractorName.size() >= 1 && data.contractorName.size() <= 100 &&
+        data.phone is string && data.phone.size() <= 30 &&
+        data.skilledDayRate is number && data.skilledDayRate >= 0 && data.skilledDayRate <= 50000 &&
+        data.skilledNightRate is number && data.skilledNightRate >= 0 && data.skilledNightRate <= 50000 &&
+        data.helperDayRate is number && data.helperDayRate >= 0 && data.helperDayRate <= 50000 &&
+        data.helperNightRate is number && data.helperNightRate >= 0 && data.helperNightRate <= 50000 &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOpeningBalance(data) {
+      return data.keys().hasAll(['siteId', 'contractorId', 'amount', 'asOfMonth', 'note', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['siteId', 'contractorId', 'amount', 'asOfMonth', 'note', 'updatedBy', 'updatedAt']) &&
+        isValidId(data.siteId) &&
+        isValidId(data.contractorId) &&
+        data.amount is number && data.amount >= -10000000 && data.amount <= 100000000 &&
+        data.asOfMonth is string && data.asOfMonth.size() == 7 && data.asOfMonth.matches('^\\d{4}-\\d{2}$') &&
+        data.note is string && data.note.size() <= 200 &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLabourEntry(data) {
+      return data.keys().hasAll([
+          'siteId', 'siteName', 'date', 'monthKey', 'contractorId', 'contractorName',
+          'duty', 'skilledCount', 'helperCount', 'block', 'floor', 'workType',
+          'tiffinCount', 'paymentAmount', 'remark', 'entryLocked', 'editedByAdmin',
+          'createdBy', 'createdByEmail', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'siteId', 'siteName', 'date', 'monthKey', 'contractorId', 'contractorName',
+          'duty', 'skilledCount', 'helperCount', 'block', 'floor', 'workType', 'debitTo',
+          'tiffinCount', 'paymentAmount', 'remark', 'entryLocked', 'editedByAdmin',
+          'createdBy', 'createdByEmail', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.siteId) &&
+        data.siteName is string && data.siteName.size() >= 1 && data.siteName.size() <= 100 &&
+        data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.monthKey is string && data.monthKey.size() == 7 && data.monthKey.matches('^\\d{4}-\\d{2}$') &&
+        isValidId(data.contractorId) &&
+        data.contractorName is string && data.contractorName.size() >= 1 && data.contractorName.size() <= 100 &&
+        data.duty in ['Day', 'Night'] &&
+        data.skilledCount is number && data.skilledCount >= 0 && data.skilledCount <= 500 &&
+        data.helperCount is number && data.helperCount >= 0 && data.helperCount <= 500 &&
+        data.block is string && data.block.size() <= 40 &&
+        data.floor is string && data.floor.size() <= 40 &&
+        data.workType is string && data.workType.size() <= 60 &&
+        (!('debitTo' in data) || (data.debitTo is string && data.debitTo.size() <= 100)) &&
+        data.tiffinCount is number && data.tiffinCount >= 0 && data.tiffinCount <= 500 &&
+        data.paymentAmount is number && data.paymentAmount >= 0 && data.paymentAmount <= 10000000 &&
+        data.remark is string && data.remark.size() <= 300 &&
+        data.entryLocked is bool &&
+        data.editedByAdmin is bool &&
+        isValidId(data.createdBy) &&
+        data.createdByEmail is string && data.createdByEmail.size() >= 3 && data.createdByEmail.size() <= 120 &&
+        data.createdByName is string && data.createdByName.size() <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAppMeta(data) {
+      return data.keys().hasAll(['seeded', 'seededBy', 'seededAt']) &&
+        data.keys().hasOnly(['seeded', 'seededBy', 'seededAt']) &&
+        data.seeded is bool &&
+        isValidId(data.seededBy) &&
+        data.seededAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. User profiles (PII-isolated)
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isOwner(uid) && isValidUserProfile(incoming()) &&
+        incoming().email.lower() == request.auth.token.email.lower() &&
+        incoming().createdAt == request.time &&
+        incoming().lastLoginAt == request.time;
+      allow update: if isValidId(uid) && isOwner(uid) && isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().lastLoginAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'lastLoginAt']);
+      allow delete: if false;
+    }
+
+    // 2. Manager invites / admin allowlist (strictly managed by primary verified admins)
+    match /managerInvites/{inviteKey} {
+      allow get: if isValidId(inviteKey) && (isPrimaryAdmin() || (isVerifiedUser() && inviteKey == emailKey(request.auth.token.email)));
+      allow list: if isPrimaryAdmin();
+      allow create: if isValidId(inviteKey) && isPrimaryAdmin() && isValidManagerInvite(incoming()) &&
+        incoming().addedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(inviteKey) && isPrimaryAdmin() && isValidManagerInvite(incoming()) &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name']);
+      allow delete: if isValidId(inviteKey) && isPrimaryAdmin();
+    }
+
+    // 3. Authorized site engineers allowlist (allows reading contractor names only)
+    match /authorizedEngineers/{engKey} {
+      allow get: if isValidId(engKey) && (isAdmin() || (isVerifiedUser() && engKey == emailKey(request.auth.token.email)));
+      allow list: if isAdmin();
+      allow create: if isValidId(engKey) && isAdmin() && isValidAuthorizedEngineer(incoming()) &&
+        incoming().addedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(engKey) && isAdmin() && isValidAuthorizedEngineer(incoming()) &&
+        incoming().email == existing().email &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'addedBy', 'updatedAt']);
+      allow delete: if isValidId(engKey) && isAdmin();
+    }
+
+    // 3b. Admin-generated ID & password staff accounts (no passwords stored here)
+    match /staffAccounts/{uid} {
+      allow get: if isValidId(uid) && (isPrimaryAdmin() || (isSignedIn() && request.auth.uid == uid));
+      allow list: if isPrimaryAdmin();
+      allow create: if isValidId(uid) && isPrimaryAdmin() && isValidStaffAccount(incoming()) &&
+        incoming().uid == uid &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) && isPrimaryAdmin() && isValidStaffAccount(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().loginId == existing().loginId &&
+        incoming().email == existing().email &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'assignedSiteIds', 'active', 'updatedAt']);
+      allow delete: if isValidId(uid) && isPrimaryAdmin();
+    }
+
+    // 4. Construction sites (Admin defines & assigns engineers)
+    match /sites/{siteId} {
+      allow get: if isValidId(siteId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().assignedEmails.hasAny([request.auth.token.email.lower()])) ||
+        isStaffAssignedToSite(siteId)
+      );
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.assignedEmails.hasAny([request.auth.token.email.lower()]));
+      allow create: if isValidId(siteId) && isAdmin() && isValidSite(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(siteId) && isAdmin() && isValidSite(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'location', 'code', 'status', 'blocks', 'assignedEmails', 'updatedAt']);
+      allow delete: if isValidId(siteId) && isAdmin();
+
+      // 5. Daily Labour & Advance Payment Entries (Master Gate Subcollection)
+      match /entries/{entryId} {
+        allow get: if isValidId(siteId) && isValidId(entryId) && (isAdmin() || isAssignedToSite(siteId));
+        allow list: if isAdmin() || isAssignedToSite(siteId);
+        allow create: if isValidId(siteId) && isValidId(entryId) &&
+          isValidLabourEntry(incoming()) &&
+          (isAdmin() || isAssignedToSite(siteId)) &&
+          incoming().siteId == siteId &&
+          exists(/databases/$(database)/documents/contractors/$(incoming().contractorId)) &&
+          incoming().entryLocked == true &&
+          incoming().editedByAdmin == false &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdByEmail.lower() == request.auth.token.email.lower() &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        // Engineers CANNOT edit or delete submitted reports. Only Admin can modify.
+        allow update: if isValidId(siteId) && isValidId(entryId) &&
+          isValidLabourEntry(incoming()) &&
+          isAdmin() &&
+          incoming().siteId == existing().siteId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdByEmail == existing().createdByEmail &&
+          incoming().createdByName == existing().createdByName &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().entryLocked == true &&
+          incoming().editedByAdmin == true &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'monthKey', 'contractorId', 'contractorName', 'duty',
+            'skilledCount', 'helperCount', 'block', 'floor', 'workType', 'debitTo',
+            'tiffinCount', 'paymentAmount', 'remark', 'editedByAdmin', 'updatedAt'
+          ]);
+        allow delete: if isValidId(siteId) && isValidId(entryId) && isAdmin();
+      }
+    }
+
+    // 6. Contractors directory (Non-PII, names only for engineers; admin manages)
+    match /contractors/{contractorId} {
+      allow get: if isValidId(contractorId) && (isAdmin() || isAuthorizedEngineer());
+      allow list: if isAdmin() || isAuthorizedEngineer();
+      allow create: if isValidId(contractorId) && isAdmin() && isValidContractor(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(contractorId) && isAdmin() && isValidContractor(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'trade', 'status', 'updatedAt']);
+      allow delete: if isValidId(contractorId) && isAdmin();
+    }
+
+    // 7. Contractor rates & contact phone (strictly Admin only)
+    match /contractorRates/{contractorId} {
+      allow get: if isValidId(contractorId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(contractorId) && isAdmin() && isValidContractorRate(incoming()) &&
+        incoming().contractorId == contractorId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(contractorId) && isAdmin() && isValidContractorRate(incoming()) &&
+        incoming().contractorId == existing().contractorId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'contractorName', 'phone', 'skilledDayRate', 'skilledNightRate',
+          'helperDayRate', 'helperNightRate', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(contractorId) && isAdmin();
+    }
+
+    // 8. Opening balances per site & contractor (strictly Admin only)
+    match /openingBalances/{balanceId} {
+      allow get: if isValidId(balanceId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(balanceId) && isAdmin() && isValidOpeningBalance(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(balanceId) && isAdmin() && isValidOpeningBalance(incoming()) &&
+        incoming().siteId == existing().siteId &&
+        incoming().contractorId == existing().contractorId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['amount', 'asOfMonth', 'note', 'updatedBy', 'updatedAt']);
+      allow delete: if isValidId(balanceId) && isAdmin();
+    }
+
+    // 9. App metadata (seed sentinel)
+    match /appMeta/{docId} {
+      allow get: if isValidId(docId) && isAdmin();
+      allow list: if false;
+      allow create: if isValidId(docId) && isAdmin() && isValidAppMeta(incoming()) &&
+        incoming().seededBy == request.auth.uid &&
+        incoming().seededAt == request.time;
+      allow update: if isValidId(docId) && isAdmin() && isValidAppMeta(incoming()) &&
+        incoming().seededBy == request.auth.uid &&
+        incoming().seededAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'seededBy', 'seededAt']);
+      allow delete: if false;
+    }
+  }
+}

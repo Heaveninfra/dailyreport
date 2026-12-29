@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#0F172A"/>
+  <!-- Architectural grid & ledger sheet -->
+  <rect x="128" y="104" width="256" height="304" rx="22" fill="#FFFFFF"/>
+  <rect x="128" y="104" width="256" height="72" rx="22" fill="#B45309"/>
+  <rect x="128" y="150" width="256" height="26" fill="#B45309"/>
+  <!-- Ledger horizontal lines -->
+  <rect x="164" y="214" width="120" height="18" rx="6" fill="#0F172A"/>
+  <rect x="304" y="214" width="44" height="18" rx="6" fill="#B45309"/>
+  <rect x="164" y="256" width="120" height="16" rx="6" fill="#94A3B8"/>
+  <rect x="304" y="256" width="44" height="16" rx="6" fill="#CBD5E1"/>
+  <rect x="164" y="294" width="120" height="16" rx="6" fill="#94A3B8"/>
+  <rect x="304" y="294" width="44" height="16" rx="6" fill="#CBD5E1"/>
+  <rect x="164" y="336" width="184" height="3" fill="#E2E8F0"/>
+  <rect x="164" y="356" width="90" height="18" rx="6" fill="#0F172A"/>
+  <rect x="284" y="356" width="64" height="18" rx="6" fill="#15803D"/>
+</svg>

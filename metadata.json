@@ -1,0 +1,6 @@
+{
+  "name": "SiteLedger — Daily Labour & Contractor Billing",
+  "description": "Real-time construction site daily labour reporting, role-based site engineer entry, automated contractor ledgers, cost filters, and Excel exports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
